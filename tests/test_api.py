@@ -5,6 +5,9 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import subprocess
+import sys
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast
@@ -231,6 +234,18 @@ def isolate_api_caches(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(iTermAPI, "_iTermAPI__app", None)
 
 
+@pytest.fixture
+def api_log_messages() -> Iterator[list[str]]:
+    messages: list[str] = []
+    api_module.log.enable(api_module.__name__)
+    sink_id = api_module.log.add(messages.append, level="DEBUG", format="{message}", filter=api_module.__name__)
+    try:
+        yield messages
+    finally:
+        api_module.log.remove(sink_id)
+        api_module.log.disable(api_module.__name__)
+
+
 def test_profile_guid_prefers_session_original_guid() -> None:
     session_local = FakeProfile(name="pyterm-mcp", guid="SESSION-LOCAL-GUID", original_guid="CONFIGURED-GUID")
 
@@ -333,6 +348,36 @@ def test_explicit_debug_false_overrides_environment(monkeypatch: pytest.MonkeyPa
     api = iTermAPI(auto_initialize=False, debug=False)
 
     assert api.debug is False
+
+
+def test_api_debug_controls_package_console_verbosity() -> None:
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            """
+from iterm2_api_wrapper import iTermAPI, logger
+
+wrap_log = logger.patch(lambda record: record.update(name="iterm2_api_wrapper.api.it2api"))
+for debug in (False, True):
+    iTermAPI(auto_initialize=False, debug=debug)._configure_logging()
+    wrap_log.debug("debug={} in package", debug)
+    wrap_log.info("info={} in package", debug)
+    logger.debug(f"debug={debug} outside package")
+logger.complete()
+""",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=10,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "debug=False in package" not in result.stdout
+    assert "debug=True in package" in result.stdout
+    assert "info=False in package" in result.stdout
+    assert "debug=False outside package" in result.stdout
 
 
 def test_constructor_reads_current_it2_environment_names(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -674,6 +719,28 @@ def test_build_tag_name_includes_service_and_optional_extra_id() -> None:
     assert api._build_tag_regex(profile).search("iterm-api:pyterm-mcp:session-a tab")
 
 
+def test_find_tagged_context_logs_scan_and_match(api_log_messages: list[str]) -> None:
+    profile = FakeProfile(name="Work {custom}", guid="GUID")
+    skipped_session = FakeSession("unrelated", "session-1", profile)
+    matching_session = FakeSession("iterm-api:Work {custom}", "session-2", profile)
+    skipped_tab = FakeTab("tab-1", [skipped_session], title="unrelated tab")
+    matching_tab = FakeTab("tab-2", [matching_session], title="matched tab")
+    window = FakeWindow("window-1", [skipped_tab, matching_tab])
+    api = make_api(profile, [window])
+
+    assert asyncio.run(api._find_tagged_context(as_profile(profile))) == (window, matching_tab, matching_session)
+
+    skipped, match = [
+        message
+        for message in api_log_messages
+        if message.startswith(("Skipping session ", "Found tagged iTermAPI context:"))
+    ]
+    assert "unrelated" in skipped and "session-1" in skipped
+    assert "unrelated tab" in skipped and "Work {custom}" in skipped
+    assert "iterm-api:Work {custom}" in match
+    assert "matched tab" in match
+
+
 def test_current_context_matches_respects_require_flags() -> None:
     profile = FakeProfile(name="pyterm-mcp", guid="GUID")
     api = make_api(profile, [])
@@ -872,9 +939,11 @@ def test_create_window_delegates_to_window_factory(monkeypatch: pytest.MonkeyPat
     asyncio.run(scenario())
 
 
-def test_create_tab_waits_for_matching_session_and_prompt_ready(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_create_tab_waits_for_matching_session_and_prompt_ready(
+    monkeypatch: pytest.MonkeyPatch, api_log_messages: list[str]
+) -> None:
     async def scenario() -> None:
-        profile = FakeProfile(name="pyterm-mcp", guid="GUID")
+        profile = FakeProfile(name="pyterm-mcp", guid="GUID", all_properties={"Initial Text": "echo {ready}"})
         created_session = FakeSession("created", "created-pyterm-mcp", profile)
         created_tab = FakeTab("created-tab", [created_session])
 
@@ -915,6 +984,11 @@ def test_create_tab_waits_for_matching_session_and_prompt_ready(monkeypatch: pyt
                 self.session_id = session_id
                 self.modes = modes
                 prompt_monitors.append(self)
+                self.events = iter([
+                    (self.Mode.PROMPT, SimpleNamespace(working_directory="/tmp"), "prompt-1"),
+                    (self.Mode.COMMAND_START, "echo {ready}", "prompt-1"),
+                    (self.Mode.COMMAND_END, 0, "prompt-1"),
+                ])
 
             async def __aenter__(self) -> FakePromptMonitor:
                 return self
@@ -924,7 +998,9 @@ def test_create_tab_waits_for_matching_session_and_prompt_ready(monkeypatch: pyt
 
             async def async_get(self, include_id: bool = False) -> tuple[object, object, str]:
                 assert include_id is True
-                return (self.Mode.PROMPT, SimpleNamespace(working_directory="/tmp"), "prompt-1")
+                if (event := next(self.events, None)) is None:
+                    raise TimeoutError
+                return event
 
         monkeypatch.setattr(api_module, "NewSessionMonitor", FakeNewSessionMonitor)
         monkeypatch.setattr(api_module, "PromptMonitor", FakePromptMonitor)
@@ -944,6 +1020,14 @@ def test_create_tab_waits_for_matching_session_and_prompt_ready(monkeypatch: pyt
         ]
 
     asyncio.run(scenario())
+
+    unrelated, prompt_ready, command_start, command_end = api_log_messages
+    assert "unrelated-session" in unrelated and "created-pyterm-mcp" in unrelated
+    assert "/tmp" in prompt_ready and "prompt-1" in prompt_ready and "PROMPT" in prompt_ready
+    assert "Draining session-start command output" in command_start
+    assert "echo {ready}" in command_start and "prompt-1" in command_start and "COMMAND_START" in command_start
+    assert "COMMAND_END" in command_end and "prompt-1" in command_end
+    assert re.search(r"['\"]command['\"]:\s*0\b", command_end)
 
 
 def test_create_tab_treats_prompt_monitor_timeout_as_loaded(monkeypatch: pytest.MonkeyPatch) -> None:

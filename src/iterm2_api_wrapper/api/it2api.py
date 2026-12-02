@@ -11,11 +11,10 @@ from typing import TYPE_CHECKING, ClassVar, Literal, cast, overload
 
 from async_timeout import timeout as _timeout
 
-from iterm2_api_wrapper.utils.env import Env
-
-from .._logging import PrettyLog
 from ..core.errors import ProfileNotFoundError, SessionNotFoundError, TabNotFoundError, WindowNotFoundError
 from ..core.runtime_setup import validate_iterm2_runtime
+from ..utils.env import Env
+from ..utils.logger import get_logger, set_package_console_level
 from .it2app import App, async_get_app
 from .it2connection import Connection as IT2Connection
 from .it2lifecycle import NewSessionMonitor
@@ -38,7 +37,7 @@ if TYPE_CHECKING:
     from .it2tab import Tab
 
 
-log = PrettyLog.get_logger(__name__)
+log = get_logger()
 
 
 def contains_matching_term(regex_pattern: re.Pattern[str], *terms: str) -> bool:
@@ -168,17 +167,19 @@ class iTermAPI:
         selected_session: Session
 
         if not self.new_tab:
-            log.debug("Searching for existing window/tab/session matching profile", {"profile_name": self.profile_name})
+            log.debug(
+                "Searching for existing window/tab/session matching profile: {}", {"profile_name": self.profile_name}
+            )
             tagged_context = await self._find_tagged_context(self.profile)
         else:
             tagged_context = None
 
         if tagged_context is not None:
-            log.debug("Found existing window/tab/session", {"tagged_context": tagged_context})
+            log.debug("Found existing window/tab/session: {}", {"tagged_context": tagged_context})
             selected_window, selected_tab, selected_session = tagged_context
         else:
             if self.new_tab:
-                log.debug("Creating a new tab for due to new_tab=True")
+                log.debug("Creating a new tab due to new_tab=True")
                 selected_window = (
                     app.current_window
                     or next(iter(app.windows), None)
@@ -292,9 +293,8 @@ class iTermAPI:
 
                 if self._profiles_match(session_profile, profile):
                     log.debug(
-                        f"PROFILE FOUND: '{profile.name}' ({profile_guid})",
-                        f"in window '{window_.window_id}'",
-                        f"for session '{session.session_id}'",
+                        f"PROFILE FOUND: '{profile.name}' ({profile_guid}) "
+                        f"in window '{window_.window_id}' for session '{session.session_id}'"
                     )
                     return window_
 
@@ -519,7 +519,7 @@ class iTermAPI:
 
         async def _configure_profile(session: Session) -> None:
             if self.profile_properties is not None:
-                log.debug("Configuring custom profile properties:", self.profile_properties)
+                log.debug("Configuring custom profile properties: {}", self.profile_properties)
                 self.profile = await self.configure_profile(session, self.profile_properties)
                 self.profile_name = self.profile.name
                 if self.profile_name is not None:
@@ -620,7 +620,7 @@ class iTermAPI:
                         return session_id
 
                     log.debug(
-                        "Ignoring unrelated iTerm2 session creation",
+                        "Ignoring unrelated iTerm2 session creation: {}",
                         {"expected_session_id": expected_id, "received_session_id": session_id},
                     )
 
@@ -638,11 +638,11 @@ class iTermAPI:
                 except TimeoutError:
                     # No marks: profile without working shell integration. The tab
                     # exists; snapshot-based fallback owns it from here.
-                    log.debug("New tab produced no prompt marks; treating as loaded", {"session_id": session_id})
+                    log.debug("New tab produced no prompt marks; treating as loaded: {}", {"session_id": session_id})
                     return
 
                 log.debug(
-                    "New iTerm2 tab session is prompt-ready",
+                    "New iTerm2 tab session is prompt-ready: {}",
                     {
                         "session_id": session_id,
                         "mode": event[0],
@@ -657,13 +657,16 @@ class iTermAPI:
                     return
 
                 # Drain Initial Text / startup activity until quiet.
-                with log.scoped_context(start_event_drain="Draining session-start command output..."):
-                    while True:
-                        try:
-                            event = await asyncio.wait_for(monitor.async_get(include_id=True), timeout=quiescence)
-                            log.debug({"mode": event[0], "command": event[1], "prompt_id": event[2]})
-                        except TimeoutError:
-                            return
+                while True:
+                    try:
+                        event = await asyncio.wait_for(monitor.async_get(include_id=True), timeout=quiescence)
+                    except TimeoutError:
+                        return
+
+                    log.debug(
+                        "Draining session-start command output: {}",
+                        {"mode": event[0], "command": event[1], "prompt_id": event[2]},
+                    )
 
         async with NewSessionMonitor(connection) as monitor:
             created_tab = await window.async_create_tab(select=False, profile=profile.name)
@@ -682,8 +685,7 @@ class iTermAPI:
         return created_tab, session_obj
 
     def _configure_logging(self) -> None:
-        log_level: Literal["DEBUG", "INFO"] = "DEBUG" if self.debug else "INFO"
-        log.parent.set_level(log_level, propagate=True)
+        set_package_console_level("DEBUG" if self.debug else "INFO")
 
     @staticmethod
     def _check_api_enabled() -> bool:
@@ -725,12 +727,8 @@ class iTermAPI:
     ) -> tuple[Window, Tab, Session] | None:
         tag_regex = self._build_tag_regex(profile)
 
-        log.add_context(status=f"Searching for tagged context for {profile.name}")
         async for window_obj, tab_obj, session_obj in self.iter_sessions(await self.get_app(), window):
             current_session = session_obj
-            if current_session is None:
-                continue
-
             session_profile = await current_session.async_get_profile()
             session_name = current_session.name
             tab_title = await tab_obj.async_get_variable("title")
@@ -738,16 +736,27 @@ class iTermAPI:
             if self._profiles_match(session_profile, profile) and contains_matching_term(
                 tag_regex, session_name, tab_title
             ):
-                log.remove_context("status")
                 log.debug(
-                    "Found tagged iTermAPI context:"
-                    f"\n- {session_name=}\n- {tab_title=}\n- {profile.name=}\n- {session_profile.name=}"
+                    "Found tagged iTermAPI context:\n"
+                    "- session.name: {sname}\n"
+                    "- tab.title: {tname}\n"
+                    "- tab.id: {tid}\n"
+                    "- profile.name: {pname}\n"
+                    "- session_profile.name: {spname}",
+                    sname=session_name,
+                    tname=tab_title,
+                    tid=tab_obj.tab_id,
+                    pname=profile.name,
+                    spname=session_profile.name,
                 )
                 return window_obj, tab_obj, current_session
 
-            log.debug(f"Skipping session '{session_name}' in tab '{tab_title}' with profile '{session_profile.name}'.")
+            log.debug(
+                f"Skipping session '{session_name}' ({current_session.session_id}) "
+                f"in tab '{tab_title}' ({tab_obj.tab_id}) "
+                f"with profile '{session_profile.name}' ({session_profile.guid})."
+            )
 
-        log.remove_context("status")
         return None
 
     async def _get_tagged_tab_with_session(
@@ -864,14 +873,34 @@ class iTermAPI:
         if profile is None:
             return None
 
-        if isinstance(profile, dict):
-            return profile.get("original_guid", None) or profile.get("guid")
+        og_guid: str | None
+        guid: str | None
 
-        return (
-            getattr(profile, "original_guid", None)
-            or getattr(profile, "guid", None)
-            or profile.all_properties.get("Guid")
+        if isinstance(profile, dict):
+            og_guid = profile.get("original_guid")
+            guid = profile.get("guid")
+            # return profile.get("original_guid", None)
+        else:
+            og_guid = getattr(profile, "original_guid", None)
+            guid = getattr(profile, "guid", profile.all_properties.get("Guid"))
+
+        # return (
+        #     getattr(profile, "original_guid", None)
+        #     or getattr(profile, "guid", None)
+        #     or profile.all_properties.get("Guid")
+        # )
+        log.debug(
+            "OG vs Regular Profile GUIDs:\n"
+            "- profile.original_guid: {}\n"
+            "- profile.guid: {}\n"
+            "- profile.all_properties.get('Guid'): {}\n"
+            "- profile.get('guid'): {}",
+            og_guid,
+            guid,
+            None if isinstance(profile, dict) else profile.all_properties.get("Guid"),
+            profile.get("guid") if isinstance(profile, dict) else None,
         )
+        return og_guid if og_guid is not None else guid
 
     @overload
     @staticmethod
@@ -883,11 +912,12 @@ class iTermAPI:
     def _profile_name(profile: Profile | PartialProfile | dict[str, str] | None) -> str | None:
         if profile is None:
             return None
-
-        if isinstance(profile, dict):
-            return profile.get("name")
-
-        return getattr(profile, "name", None)
+        # if isinstance(profile, dict):
+        #     return profile.get("name")
+        # return getattr(profile, "name", None)
+        profile_name = profile.get("name") if isinstance(profile, dict) else getattr(profile, "name", None)
+        log.debug("Profile name: {}", profile_name)
+        return profile_name
 
     @classmethod
     def _profiles_match(
@@ -895,6 +925,19 @@ class iTermAPI:
     ) -> bool:
         candidate_guid = cls._profile_guid(candidate_profile)
         target_guid = cls._profile_guid(target_profile)
+        log.debug(
+            "Checking if profiles match...\n"
+            "- candidate_profile:\n"
+            "  - name: {}\n"
+            "  - guid: {}\n"
+            "- target_profile:\n"
+            "  - name: {}\n"
+            "  - guid: {}",
+            candidate_profile.name,
+            candidate_guid,
+            target_profile.name,
+            target_guid,
+        )
         return candidate_guid == target_guid
 
     @property
@@ -973,6 +1016,6 @@ async def create_iterm_state(
         try:
             await Signal(state, str(shell_type)).install()
         except SignalShellBusyError as error:
-            log.debug("Deferred signal-handler installation until the target shell is idle", {"reason": str(error)})
+            log.debug("Deferred signal-handler installation until the target shell is idle: {}", {"reason": str(error)})
 
     return state

@@ -5,18 +5,19 @@ import inspect
 import json
 import re
 import shlex
-from collections.abc import Awaitable, Callable, Coroutine
+from collections.abc import AsyncGenerator, Awaitable, Callable, Coroutine
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Lock
 from typing import TYPE_CHECKING, Any, ClassVar, Literal, ParamSpec, TypedDict, TypeVar, cast, overload
 
 from websockets import ConcurrencyError, ConnectionClosed
 
-from ._logging import PrettyLog
 from .alert import poly_modal_alert_handler
 from .api.it2api import iTermAPI
 from .api.it2app import async_get_app
-from .api.it2broadcast import BroadcastDomain, async_set_broadcast_domains
+from .api.it2broadcast import async_get_broadcast_domain_ids, async_set_broadcast_domain_ids
 from .api.it2prompt import PromptMonitor, async_get_prompt, prompt
 from .api.it2transaction import Transaction
 from .api.it2variable import AppVarEnum, SessionVarEnum, TabVarEnum, UserVarEnum, WindowVarEnum
@@ -25,7 +26,8 @@ from .core.validator import validator
 from .screenshot import ScreenshotResult, screenshot
 from .utils.async_path import AsyncPath
 from .utils.enumerate import async_enumerate
-from .utils.loop_manager import LoopManager
+from .utils.logger import get_logger
+from .utils.loop_manager import LoopManager, wait_for_cleanup
 from .utils.marked_command import MarkedCommand
 from .utils.parser import Parser, ParseResult
 from .utils.signal import Signal
@@ -52,8 +54,8 @@ if TYPE_CHECKING:
     )
     # fmt: on
 
-
-log = PrettyLog.get_logger(__name__)
+_broadcast_scope_lock = Lock()
+log = get_logger()
 DEFAULT_SHELL_INTEGRATION_PATH = str(Path.home().joinpath(".iterm2_shell_integration.{shell}"))
 P = ParamSpec("P")
 T = TypeVar("T")
@@ -66,18 +68,19 @@ def _has_session_values(*values: object) -> bool:
 class User:
     """Helper class for user-defined variable context"""
 
-    __user_ref_pattern = re.compile(r"([\S]*?)\.?(user\.[\S]*)")
+    user_var_pattern = re.compile(r"([\S]*?)\.?(user\.[\S]*)")
 
     def __init__(self, state: iTermState) -> None:
         self.__state = state
 
     def __contains_user_ref(self, name: str) -> bool:
-        return bool(self.__user_ref_pattern.search(name))
+        return bool(self.user_var_pattern.search(name))
 
     def __is_session_member(self, name: str) -> bool:
         user_ctx_part: str = ""
-        maybe_match = self.__user_ref_pattern.match(name)
-        log.debug(f"Checking: {name}... ", maybe_match)
+        maybe_match = self.user_var_pattern.match(name)
+
+        log.debug(f"Checking: {name}... {{}}", maybe_match)
 
         if maybe_match:
             maybe_prefix_part = maybe_match.group(1)
@@ -166,8 +169,6 @@ class iTermState:
     SI_DEAD_RECHECK_SECONDS: ClassVar[float] = 60.0
     SI_PROBE_TIMEOUT: ClassVar[float] = 1.5
     _si_live_cache: dict[str, tuple[bool, float]] = field(default_factory=dict, init=False, repr=False)
-
-    _broadcast_active: ClassVar[bool] = False
 
     # --------------------------------------------------
     # Validation Helpers
@@ -586,26 +587,30 @@ class iTermState:
     async def get_screenshot(self) -> ScreenshotResult:
         return await screenshot(self)
 
-    async def broadcast(self) -> None:
-        if iTermState._broadcast_active is True:
-            await async_set_broadcast_domains(self.connection, [])
-            iTermState._broadcast_active = False
-            return
+    @overload
+    def broadcast(self, /) -> AbstractAsyncContextManager[None]: ...
+    @overload
+    def broadcast(
+        self, operation: Callable[P, Awaitable[T]], /, *args: P.args, **kwargs: P.kwargs
+    ) -> Coroutine[Any, Any, T]: ...
+    def broadcast(
+        self, operation: Callable[P, Awaitable[T]] | None = None, /, *args: P.args, **kwargs: P.kwargs
+    ) -> AbstractAsyncContextManager[None] | Coroutine[Any, Any, T]:
+        if operation is None:
+            return self._broadcast_scope()
 
-        domain = BroadcastDomain()
+        async def run() -> T:
+            async with self._broadcast_scope():
+                manager = self.loop_manager
+                return await manager.run_on(manager.require_loop(), operation, *args, **kwargs)
 
-        async for *_, session in iTermAPI.iter_sessions(self.app, self.window):
-            domain.add_session(session)
-
-        await async_set_broadcast_domains(self.connection, [domain])
-        iTermState._broadcast_active = True
+        return run()
 
     async def run_command(
-        self, command: str, path: str | None = None, broadcast: bool = False, timeout: float = 5.0
+        self, command: str, path: str | None = None, suppress_broadcast: bool = True, timeout: float = 5.0
     ) -> CommandExecutionResult:
         """Run a command and return its output."""
         safe_command = re.sub(r"(\r|\n)", lambda m: "\\r" if m.group(1) == "\r" else "\\n", command)
-        suppress = not broadcast
 
         async with self._run_command_lock:
             current_path = await self.get_session_var("path")
@@ -641,7 +646,7 @@ class iTermState:
             initial_prompt_id = initial_prompt.unique_id if initial_prompt is not None else None
 
             if shell_integration_enabled is True:
-                send_cmd_task = self._send_text(safe_command, suppress=suppress)
+                send_cmd_task = self._send_text(safe_command, suppress=suppress_broadcast)
                 execution_status = await self._wait_for_prompt(
                     send_cmd_task,
                     timeout=timeout,
@@ -650,7 +655,7 @@ class iTermState:
                 )
             else:
                 with MarkedCommand(safe_command, command_label=safe_command) as marked:
-                    send_cmd_task = self._send_text(marked, suppress=suppress)
+                    send_cmd_task = self._send_text(marked, suppress=suppress_broadcast)
                     execution_status = await self._wait_for_prompt(
                         send_cmd_task,
                         timeout=timeout,
@@ -954,7 +959,53 @@ class iTermState:
         return False
 
     # --------------------------------------------------
-    # ! NON-Shell-Integration-Related Helpers
+    # Broadcast Helpers
+    # --------------------------------------------------
+
+    @asynccontextmanager
+    async def _broadcast_scope(self) -> AsyncGenerator[None]:
+        manager = self.loop_manager
+        loop = manager.require_loop()
+        scope = self._broadcast_on_connection()
+        enter = asyncio.create_task(manager.run_on(loop, scope.__aenter__))
+
+        async def close() -> None:
+            # Entry may still be installing the domains when its caller is cancelled.
+            await enter
+            await manager.run_on(loop, scope.__aexit__, None, None, None)
+
+        try:
+            await asyncio.shield(enter)
+            yield
+        finally:
+            await wait_for_cleanup(asyncio.create_task(close()))
+
+    @asynccontextmanager
+    async def _broadcast_on_connection(self) -> AsyncGenerator[None]:
+        if not _broadcast_scope_lock.acquire(blocking=False):
+            raise RuntimeError("Another broadcast scope is already active")
+        try:
+            await self._ensure_state()
+            connection = self.connection
+            members = [s.session_id async for _, _, s in iTermAPI.iter_sessions(self.app, self.window)]
+            if self.session.session_id not in members:
+                raise RuntimeError("The target session is missing from the broadcast window")
+            if len(members) == 1:
+                yield
+                return
+
+            original = await async_get_broadcast_domain_ids(connection)
+            await async_set_broadcast_domain_ids(connection, (members,))
+
+            try:
+                yield
+            finally:
+                await async_set_broadcast_domain_ids(connection, original)
+        finally:
+            _broadcast_scope_lock.release()
+
+    # --------------------------------------------------
+    # Data Transaction Helpers
     # --------------------------------------------------
 
     async def _send_text(self, command: str | MarkedCommand, suppress: bool, *, clear_line: bool = True) -> None:

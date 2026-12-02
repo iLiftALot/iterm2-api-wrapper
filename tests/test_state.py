@@ -357,7 +357,7 @@ def test_run_command_without_shell_integration_sources_marked_script_and_cleans_
         monkeypatch.setattr(tempfile, "gettempdir", lambda: str(tmp_path))
         monkeypatch.setattr(state_module, "Signal", FakeSignal)
 
-        result = await state.run_command("pwd", path=str(target_path), broadcast=False, timeout=4.0)
+        result = await state.run_command("pwd", path=str(target_path), suppress_broadcast=True, timeout=4.0)
 
         assert result == CommandExecutionResult(output="script-output", status=status)
         assert set(tmp_path.iterdir()) == {target_path}
@@ -517,7 +517,7 @@ def test_run_command_with_shell_integration_returns_prompt_output() -> None:
         patch_attr(state, "_run_parser", run_parser)
         patch_attr(state, "_get_prompt", get_prompt)
 
-        result = await state.run_command("echo\nhi", broadcast=True, timeout=2.0)
+        result = await state.run_command("echo\nhi", suppress_broadcast=False, timeout=2.0)
 
         assert result == CommandExecutionResult(output="prompt-output", status=status)
         assert as_fake_session(state.session).sent == [("\x15", False), ("echo\\nhi\r", False)]
@@ -1167,7 +1167,7 @@ def test_run_command_uses_prompt_output_when_shell_integration_live() -> None:
         patch_attr(state, "_run_parser", run_parser)
         patch_attr(state, "_get_prompt", get_prompt)
 
-        result = await state.run_command("echo hi", broadcast=False, timeout=2.0)
+        result = await state.run_command("echo hi", suppress_broadcast=True, timeout=2.0)
 
         assert result.output == "hi"
         assert result.status is status

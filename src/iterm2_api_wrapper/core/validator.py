@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-import asyncio
 from functools import wraps
 from inspect import iscoroutinefunction
 from typing import TYPE_CHECKING, Any, Awaitable, Callable, Concatenate, Coroutine, ParamSpec, TypeVar, cast
 
 from websockets import ConcurrencyError, ConnectionClosed
 
-from .._logging import PrettyLog
+from ..utils.logger import get_logger
 
 
 if TYPE_CHECKING:
@@ -17,7 +16,7 @@ if TYPE_CHECKING:
 P = ParamSpec("P")
 T = TypeVar("T")
 StateClassT = TypeVar("StateClassT", bound=type[Any])
-log = PrettyLog.get_logger(__name__)
+log = get_logger()
 
 
 def _validate_state(
@@ -31,33 +30,7 @@ def _validate_state(
             f"iTermState.{method!r} is not asynchronous."
         )
 
-    @wraps(method)
-    async def async_wrapper(self: iTermState, *args: P.args, **kwargs: P.kwargs) -> T:
-        if not self.on_correct_loop:
-            target_loop = self.loop_manager.require_loop()
-            routed = async_wrapper(self, *args, **kwargs)
-
-            try:
-                future = asyncio.run_coroutine_threadsafe(routed, target_loop)
-            except RuntimeError:
-                routed.close()
-                self.loop_manager._discard_loop(target_loop)
-                raise
-
-            wrapped_future = asyncio.wrap_future(future)
-
-            try:
-                return await wrapped_future
-            except asyncio.CancelledError:
-                cancelled = future.cancel()
-                log.debug(
-                    f"Cancelled cross-loop call to {method.__qualname__}: "
-                    f"future.cancel() -> {cancelled} "
-                    f"(done={future.done()} "
-                    f"cancelled={future.cancelled()})"
-                )
-                raise
-
+    async def invoke(self: iTermState, *args: P.args, **kwargs: P.kwargs) -> T:
         ensure_state = cast(Callable[[], Awaitable[None]], getattr(self, ensure_state_name))
 
         # We're on the correct loop — validate + execute
@@ -68,6 +41,11 @@ def _validate_state(
             log.warning("Connection closed, refreshing state and retrying...")
             await ensure_state()  # Uses the `iTermState._refresh_callback`
             return await method(self, *args, **kwargs)
+
+    @wraps(method)
+    async def async_wrapper(self: iTermState, *args: P.args, **kwargs: P.kwargs) -> T:
+        manager = self.loop_manager
+        return await manager.run_on(manager.require_loop(), invoke, self, *args, **kwargs)
 
     return async_wrapper
 
