@@ -16,13 +16,12 @@ from websockets.asyncio.client import connect as WebSocketConnect
 from websockets.exceptions import InvalidMessage, InvalidStatus
 from websockets.typing import Subprotocol
 
-from iterm2_api_wrapper.utils.async_path import AsyncPath
-from iterm2_api_wrapper.utils.env import Env
+from ..utils.async_path import AsyncPath
+from ..utils.env import Env
+from ..utils.logger import get_logger
 
-from .._logging import PrettyLog
 
-
-log = PrettyLog.get_logger(__name__)
+log = get_logger()
 T = TypeVar("T")
 P = ParamSpec("P")
 

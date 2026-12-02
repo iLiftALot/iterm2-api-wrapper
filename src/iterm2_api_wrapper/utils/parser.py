@@ -3,9 +3,9 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .._logging.logger import PrettyLog
 from ..api.it2measurement import CoordRange
 from ..api.it2transaction import Transaction
+from .logger import get_logger
 
 
 if TYPE_CHECKING:
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
     from ..state import iTermState
 
 
-log = PrettyLog.get_logger(__name__)
+log = get_logger()
 
 
 @dataclass
@@ -290,29 +290,29 @@ class Parser:
     @staticmethod
     def prompt_marker_lines(prompt_text: str, command: str | None = None) -> list[str]:
         """Return prompt marker lines, removing command text if prompt_range overlaps the command."""
-        log.add_context(prompt_marker_lines_ctx="Extracting prompt marker lines")
-        log.debug("Parsing for prompt marker lines:", {"prompt_text": prompt_text, "command": command})
-        lines = prompt_text.splitlines()
-        if command is None:
-            log.debug("Command was passed as None; Returning lines as is...", lines)
-            return lines
+        with log.contextualize(prompt_marker_lines_ctx="Extracting prompt marker lines"):
+            log.debug("Parsing for prompt marker lines:\n{}", {"prompt_text": prompt_text, "command": command})
+            lines = prompt_text.splitlines()
+            if command is None:
+                log.debug("Command was passed as None; Returning lines as is...", lines)
+                return lines
 
-        command_lines = [line.strip() for line in command.splitlines() if line.strip()]
-        if not command_lines:
-            log.debug("No command lines were parsed from the provided command...")
-            return lines
+            command_lines = [line.strip() for line in command.splitlines() if line.strip()]
+            if not command_lines:
+                log.debug("No command lines were parsed from the provided command...")
+                return lines
 
-        first_command_line = command_lines[0]
-        for index, line in enumerate(lines):
-            if first_command_line in line:
-                prefix = line.split(first_command_line, 1)[0].rstrip()
-                lines = [*lines[:index], *([prefix] if prefix else [])]
-                log.debug(
-                    "Found the line containing the first command line.",
-                    {"first_command_line": first_command_line, "prefix": prefix},
-                )
-                break
+            first_command_line = command_lines[0]
+            for index, line in enumerate(lines):
+                if first_command_line in line:
+                    prefix = line.split(first_command_line, 1)[0].rstrip()
+                    lines = [*lines[:index], *([prefix] if prefix else [])]
+                    log.debug(
+                        "Found the line containing the first command line.",
+                        {"first_command_line": first_command_line, "prefix": prefix},
+                    )
+                    break
 
         log.debug("Returning prompt marker lines:", lines)
-        log.remove_context("prompt_marker_lines_ctx")
+
         return lines

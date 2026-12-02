@@ -7,9 +7,8 @@ from collections.abc import Awaitable, Callable
 from contextlib import contextmanager
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar
 
-from iterm2_api_wrapper.utils.env import Env
-
-from .._logging import PrettyLog
+from ..utils.env import Env
+from ..utils.logger import get_logger
 
 
 if TYPE_CHECKING:
@@ -173,7 +172,7 @@ class DefaultITermGateway(ITermGateway["iTermState"]):
         it2_app_path = kwargs.pop("it2_app_path", None)
         activate = bool(kwargs.pop("activate", True))
         debug = _debug_enabled(kwargs.get("debug"))
-        PrettyLog.get_logger("iterm2_api_wrapper").set_level("DEBUG" if debug else "INFO", propagate=True)
+        get_logger().level("DEBUG" if debug else "INFO")
 
         with _temporary_iterm_env(it2_suite=it2_suite, it2_app_path=it2_app_path):
             await _ensure_iterm_app_ready(activate=activate)
@@ -215,7 +214,7 @@ class SetupCoroGateway(ITermGateway[StateTRefreshable_co]):
         it2_app_path = kwargs.pop("it2_app_path", None)
         activate = bool(kwargs.pop("activate", True))
         debug = _debug_enabled(kwargs.get("debug"))
-        PrettyLog.get_logger("iterm2_api_wrapper").set_level("DEBUG" if debug else "INFO", propagate=True)
+        get_logger().level("DEBUG" if debug else "INFO")
 
         with _temporary_iterm_env(it2_suite=it2_suite, it2_app_path=it2_app_path):
             await _ensure_iterm_app_ready(activate=activate)

@@ -5,10 +5,10 @@ import shlex
 import tempfile
 from pathlib import Path
 
-from .._logging import PrettyLog
+from .logger import get_logger
 
 
-log = PrettyLog.get_logger(__name__)
+log = get_logger()
 
 
 class MarkedCommand:

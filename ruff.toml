@@ -93,6 +93,7 @@ fixable = [ # ruff check . --fix
   "RUF007",
   "E731"
 ]
+exclude = ["assets"]
 
 [lint.per-file-ignores]
 "it2selection.py" = ["PYI042"]

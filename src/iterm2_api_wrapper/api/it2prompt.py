@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING, Generic, Literal, TypeVar, cast, overload
 
 from iterm2 import api_pb2, capabilities, prompt, rpc
 
-from .._logging.logger import PrettyLog
+from ..utils.logger import get_logger
 from ._connection_compat import _as_upstream_connection
 from .it2measurement import CoordRange
 
@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from ..core.gateway import Connection
 
 
-log = PrettyLog.get_logger(__name__)
+log = get_logger()
 
 
 class Prompt(prompt.Prompt):

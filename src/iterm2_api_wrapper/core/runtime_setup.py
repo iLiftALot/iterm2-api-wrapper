@@ -5,16 +5,16 @@ from typing import TYPE_CHECKING
 
 from iterm2.capabilities import check_supports_get_default_profile, check_supports_prompt_id
 
-from .._logging import PrettyLog
 from ..api._connection_compat import _as_upstream_connection
 from ..api.it2prompt import check_supports_prompt_monitor_modes
+from ..utils.logger import get_logger
 
 
 if TYPE_CHECKING:
     from .gateway import Connection
 
 
-log = PrettyLog.get_logger(__name__)
+log = get_logger()
 
 
 def _install_iterm2_connection_bridge() -> None:
@@ -86,7 +86,7 @@ def _enhance_docstrings() -> None:
         r"^( {4,})"
         r"([A-Za-z]\S*[ \t]*=[ \t]*\S+)"
         r"([ \t]*#:?[ \t]+)"
-        r"(?!type:[ \t]*ignore)"
+        r"(?!(?:type|pyright):[ \t]*ignore)"
         r"(.*?)$",
         flags=re.MULTILINE,
     )

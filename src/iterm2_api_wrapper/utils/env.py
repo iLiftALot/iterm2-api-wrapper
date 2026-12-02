@@ -16,7 +16,7 @@ from typing import (
     overload,
 )
 
-from iterm2_api_wrapper.utils.sentinel import MISSING
+from ..utils.sentinel import MISSING
 
 
 if TYPE_CHECKING:
@@ -200,55 +200,35 @@ class Env(Generic[UnknownDefaultValueT], metaclass=_EnvMeta):
         return f"Env(key={self.key!r}, default={self.default!r}, value={self._value!r})"
 
 
+def _demo() -> None:
+    """Show live and cached lookups without printing the caller's environment."""
+    key = "ITERM2_WRAPPER_DEMO"
+    original = Env[key]
+    try:
+        del Env[key]
+        print(f"Env demo: {key}")
+        print(f"Missing key with a fallback: {Env.get(key, 'fallback')!r}")
+
+        Env[key] = 1
+        cached = Env(key)
+        print(f"Set an integer: Env[key] = {Env[key]!r}; isTrue() = {cached.isTrue()}")
+
+        Env.update({key: "false"})
+        print(f"After Env.update(): live = {Env[key]!r}, cached = {cached.value!r}")
+        print(f"A fresh lookup sees the update: isFalse() = {Env(key).isFalse()}")
+
+        removed = Env.pop(key)
+        print(f"Env.pop(): {removed!r}; key present = {key in Env}")
+
+        Env[key] = "temporary"
+        del Env[key]
+        print(f"After del Env[key]: {Env[key]!r}")
+    finally:
+        if original is None:
+            del Env[key]
+        else:
+            Env[key] = original
+
+
 if __name__ == "__main__":
-    env_get = Env.get("ENV", "<NONE>")
-    pp = Env["ENV"]
-    Env["ENV"] = "development"
-    pp2 = Env["ENV"]
-    pp3 = Env.pop("ENV", "2")
-    pp4 = "ENV" in Env
-    pp5 = Env.get("ENV")
-    Env["ENV"] = "prod"
-    pp6 = Env["ENV"]
-    del Env["ENV"]
-    pp6_val = Env.get("ENV", "<NONE>")
-    pp7 = "ENV" in Env
-    pp8 = len(list(Env.keys()))
-    pp9 = len(list(Env.values()))
-    Env.update({"ENV": "update_from_test"})
-    pp10 = Env.get("ENV")
-    pp11 = "ENV" in Env.copy()
-    pp12 = dict(Env) == Env.copy()
-    pp13 = Env.items()
-
-    print(f"""
-
-    Env.get("ENV", "<NONE>") -> {env_get}
-    Env["ENV"] -> {pp}
-
-** after Env["ENV"] -> "development" **
-
-    Env["ENV"] -> {pp2}
-    Env.pop("ENV", "2") -> {pp3}
-    "ENV" in Env -> {pp4}
-
-** after Env.pop("ENV") **
-    Env.get("ENV") -> {pp5}
-
-** after del Env["ENV"] **
-    "ENV" in Env -> {pp7} ({pp6} -> {pp6_val})
-
-len(Env.keys()) -> {pp8}
-len(Env.values()) -> {pp9}
-
-** after Env.update({{"ENV": "update_from_test"}}) **
-    Env.get("ENV") -> {pp10}
-
-"ENV" in Env.copy() -> {pp11}
-dict(Env) == Env.copy() -> {pp12}
-
-
-Env.items() -> {pp13}
-
-len(Env) -> {len(Env)}
-""")
+    _demo()

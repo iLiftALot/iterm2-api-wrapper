@@ -53,3 +53,9 @@ The wrapper selects iTerm2 objects at runtime (window/tab/session). If you are
 contributing to the project, see the integration tests for environment variables
 used to control timeouts and enable/disable tests.
 
+The package's Loguru messages are disabled by default. To opt in, call
+``logger.enable("iterm2_api_wrapper")`` on the logger exported by the package.
+Initializing ``iTermAPI`` sets the built-in console threshold for package
+messages to ``DEBUG`` when ``debug=True`` (or ``IT2_DEBUG=true`` if ``debug``
+is omitted), and to ``INFO`` otherwise. The file threshold remains ``WARNING``.
+

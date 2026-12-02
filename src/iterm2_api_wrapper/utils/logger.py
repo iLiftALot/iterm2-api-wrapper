@@ -11,7 +11,7 @@ from loguru import _logger as LoguruLoggerModule
 from loguru import logger as loguru_logger
 from rich.console import Console
 
-from iterm2_api_wrapper.utils.env import Env
+from ..utils.env import Env
 
 
 if TYPE_CHECKING:
@@ -81,6 +81,19 @@ class JsonLogger:
 console = Console()
 _logger_lock = Lock()
 _logger: JsonLogger | None = None
+_PACKAGE_NAME = __name__.partition(".")[0]
+_package_console_level = loguru_logger.level("DEBUG").no
+
+
+def set_package_console_level(level: Literal["DEBUG", "INFO"]) -> None:
+    """Set the package's minimum level on its built-in console sink."""
+    global _package_console_level
+    _package_console_level = loguru_logger.level(level).no
+
+
+def _filter_console(record: Record) -> bool:
+    name = record["name"]
+    return name is None or name.partition(".")[0] != _PACKAGE_NAME or record["level"].no >= _package_console_level
 
 
 def get_logger() -> JsonLogger:
@@ -144,6 +157,7 @@ def _spawn_logger() -> JsonLogger:
     console_handler_config: BasicHandlerConfig = {
         "sink": sys.stdout,
         "level": "DEBUG",
+        "filter": _filter_console,
         "format": lambda record: "\n" + log_format(record, hyperlinks=sys.stdout.isatty()),
         "enqueue": True,
         "diagnose": Env.isDev(),

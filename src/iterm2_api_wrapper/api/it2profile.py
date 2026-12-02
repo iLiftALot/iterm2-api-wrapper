@@ -26,9 +26,8 @@ from uuid import NAMESPACE_URL, uuid5
 from iterm2 import BadGUIDException, capabilities, profile, rpc
 from iterm2.api_pb2 import ProfileProperty as WireProfileProperty
 
-from iterm2_api_wrapper.utils.async_path import AsyncPath
-
 from ..core.errors import ProfileNotFoundError, SessionNotFoundError
+from ..utils.async_path import AsyncPath
 from ._connection_compat import _as_upstream_connection
 from .it2app import async_get_app
 

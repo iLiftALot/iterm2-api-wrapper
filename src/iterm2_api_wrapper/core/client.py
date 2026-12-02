@@ -10,7 +10,7 @@ from threading import Thread
 from types import TracebackType
 from typing import TYPE_CHECKING, Any, Generic, TypeVar, cast
 
-from .._logging.logger import PrettyLog
+from ..utils.logger import get_logger
 from .gateway import DefaultITermGateway, ITermGateway, SetupCoroGateway
 
 
@@ -25,7 +25,7 @@ if TYPE_CHECKING:
     from .typings import iTermStateSetupKwargs
 
 
-log = PrettyLog.get_logger(__name__)
+log = get_logger()
 StateT = TypeVar("StateT", bound="RefreshableState[Any]")
 
 

@@ -2,18 +2,18 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 from zoneinfo import ZoneInfo
 
-from iterm2_api_wrapper.api.it2window import maximum_visible_window_frame
-from iterm2_api_wrapper.utils.logger import get_logger
+from .api.it2window import maximum_visible_window_frame
+from .utils.logger import get_logger
 
 
 if TYPE_CHECKING:
-    from iterm2_api_wrapper.state import iTermState
+    from .state import iTermState
 
 logger = get_logger()
 
@@ -35,10 +35,11 @@ class ScreenshotResult:
 
     def __repr__(self) -> str:
         return (
-            "ScreenshotResult(\n"
+            f"{self.__class__.__name__}(\n"
             f"    image_bytes={self.image_bytes[:10] + b'...' + self.image_bytes[-10:]},\n"
-            f"    path={self.path},\n"
-            f"    session={self.session},\n"
+            f"    path={self.path.absolute()},\n"
+            f"    session={asdict(self.session)},\n"
+            f"    type={self.type},\n"
             f"    mime_type={self.mime_type}\n"
             ")"
         )
@@ -64,11 +65,11 @@ async def screenshot(state: iTermState) -> ScreenshotResult:
     window = state.window
 
     original_frame = await window.async_get_frame()
-    original_fullscreen = await window.async_get_fullscreen()
+    was_fullscreen = await window.async_get_fullscreen()
     maximum_frame = maximum_visible_window_frame(window)
 
     try:
-        if original_fullscreen:
+        if was_fullscreen:
             await window.async_set_fullscreen(False)
             await asyncio.sleep(0.5)
 
@@ -86,11 +87,9 @@ async def screenshot(state: iTermState) -> ScreenshotResult:
     finally:
         await window.async_set_frame(original_frame)
 
-        if original_fullscreen:
+        if was_fullscreen:
             await window.async_set_fullscreen(True)
 
-        logger.debug("Restored original window state")
+        logger.debug("Restored original window state: {}", original_frame.dict)
 
-    return ScreenshotResult(
-        image_bytes=screenshot_bytes, path=screenshot_path, session=session_metadata, mime_type="image/png"
-    )
+    return ScreenshotResult(image_bytes=screenshot_bytes, path=screenshot_path, session=session_metadata)

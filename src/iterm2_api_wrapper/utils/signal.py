@@ -16,7 +16,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from iterm2_api_wrapper.utils.async_path import AsyncPath
+from ..utils.async_path import AsyncPath
 
 
 if TYPE_CHECKING:

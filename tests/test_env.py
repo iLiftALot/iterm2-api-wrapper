@@ -1,6 +1,7 @@
 """Runtime and static contracts for cached environment lookups."""
 
 import os
+import runpy
 from typing import Literal, assert_type
 from unittest.mock import patch
 
@@ -107,3 +108,21 @@ class TestMeta:
         assert "WRAPPER_TEST_ENV" in os.environ
         del Env["WRAPPER_TEST_ENV"]
         assert "WRAPPER_TEST_ENV" not in os.environ
+
+
+@pytest.mark.filterwarnings(r"ignore:.*iterm2_api_wrapper\.utils\.env.*found in sys\.modules:RuntimeWarning:runpy")
+@pytest.mark.parametrize("original", [None, "", "previous-value"])
+def test_env_sample_keeps_output_and_changes_scoped(capsys: pytest.CaptureFixture[str], original: str | None) -> None:
+    environ = {"ENV": "user-mode", "UNRELATED_SAMPLE_VAR": "unrelated-value"}
+    if original is not None:
+        environ["ITERM2_WRAPPER_DEMO"] = original
+
+    with patch.dict(os.environ, environ, clear=True):
+        runpy.run_module("iterm2_api_wrapper.utils.env", run_name="__main__")
+        output = capsys.readouterr().out
+
+        assert "unrelated-value" not in output
+        assert "user-mode" not in output
+        assert "previous-value" not in output
+        assert os.environ.copy() == environ
+        assert "live = 'false', cached = '1'" in output

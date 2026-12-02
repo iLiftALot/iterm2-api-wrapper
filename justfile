@@ -33,7 +33,7 @@ lint:
     @uv run --active --python=3.11 --group dev --group ci ruff check --select I --fix --show-fixes --no-force-exclude --verbose . 2&>/dev/null | rg --pcre2 '(?!^\[\d{4})(.*)' --only-matching --colors=match:none --colors=path:fg:green --colors=highlight:none
 
 typecheck:
-    @uv run --python=3.11 --group dev --group ci pyright ./src ./tests/[!*]*.py ./tests/test_*.py
+    @uv run --python=3.11 --group dev --group ci pyright ./src ./tests
 
 # Run all the formatting, linting, and typechecking
 qa:
@@ -178,6 +178,6 @@ enhance_imports:
     _enhance_imports()
 
 enhance_docstrings:
-    #!./.venv/bin python
+    #!./.venv/bin/python
     from iterm2_api_wrapper.core.runtime_setup import _enhance_docstrings
     _enhance_docstrings()

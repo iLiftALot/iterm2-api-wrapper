@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypeVar, cast, overload
 
 from iterm2 import app, rpc, session, tab, tmux, window
 
-from .._logging import PrettyLog
+from ..utils.logger import get_logger
 from ._connection_compat import _as_upstream_connection
 from .it2connection import add_disconnect_callback
 
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
     from .it2window import Window
 
 
-log = PrettyLog.get_logger(__name__)
+log = get_logger()
 _WrapperT = TypeVar("_WrapperT")
 
 
@@ -152,9 +152,9 @@ class App(app.App):
 
 
 @overload
-async def async_get_app(connection: Connection, create_if_needed: Literal[True]) -> App: ...
+async def async_get_app(connection: Connection, create_if_needed: Literal[True] = True) -> App: ...
 @overload
-async def async_get_app(connection: Connection, create_if_needed: Literal[False]) -> App | None: ...
+async def async_get_app(connection: Connection, create_if_needed: Literal[False] = False) -> App | None: ...
 @overload
 async def async_get_app(connection: Connection, create_if_needed: bool = ...) -> App | None: ...
 async def async_get_app(connection: Connection, create_if_needed: bool = True) -> App | None:

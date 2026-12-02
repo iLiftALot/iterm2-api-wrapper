@@ -210,7 +210,7 @@ def test_send_command_uses_default_command_and_resolves_path() -> None:
             {
                 "command": "echo 'Hello from iTerm2 API Wrapper!'",
                 "path": str(await AsyncPath(".").expanduser().aresolve()),
-                "broadcast": False,
+                "suppress_broadcast": True,
                 "timeout": 2.0,
             }
         ]

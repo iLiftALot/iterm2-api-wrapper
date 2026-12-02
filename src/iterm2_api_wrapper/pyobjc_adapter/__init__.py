@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from functools import wraps
 from typing import TYPE_CHECKING, Any, Concatenate, Literal, ParamSpec, TypedDict, TypeVar
 
-from .._logging import PrettyLog
+from ..utils.logger import get_logger
 from .pyobjc_typings import (
     NSURL,
     NSApplicationActivateAllWindows,
@@ -26,7 +26,7 @@ if TYPE_CHECKING:
     from ..core.gateway import ConnectionFactory
 
 
-log = PrettyLog.get_logger(__name__)
+log = get_logger()
 
 IT2_BUNDLE_ID = os.getenv("IT2_BUNDLE_ID", "com.googlecode.iterm2")
 IT2_APP_PATH = os.getenv("IT2_APP_PATH", "/Applications/iTerm.app")

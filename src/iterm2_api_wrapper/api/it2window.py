@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING, cast
 
 from iterm2 import Frame, Point, Size, profile, window
 
-from iterm2_api_wrapper.pyobjc_adapter.pyobjc_typings import NSScreen
+from ..pyobjc_adapter.pyobjc_typings import NSScreen
 
 
 if TYPE_CHECKING:

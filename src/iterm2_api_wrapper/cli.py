@@ -19,16 +19,15 @@ from typing import TYPE_CHECKING, Annotated, Any, Concatenate, Literal, ParamSpe
 import typer
 from iterm2 import alert
 
-from iterm2_api_wrapper.utils.async_path import AsyncPath
-from iterm2_api_wrapper.utils.env import Env
-
-from ._logging import PrettyLog
 from .alert import alert_handler, poly_modal_alert_handler, text_input_alert_handler
 from .api.it2connection import run_until_complete
 from .api.it2profile import PartialProfile, Profile
 from .api.it2variable import AppVarEnum, SessionVarEnum, TabVarEnum, UserVarEnum, WindowVarEnum
 from .core.client import create_iterm_client
 from .core.typings import HexCodeEnum
+from .utils.async_path import AsyncPath
+from .utils.env import Env
+from .utils.logger import get_logger, set_package_console_level
 
 
 if TYPE_CHECKING:
@@ -39,7 +38,7 @@ if TYPE_CHECKING:
 
 
 app = typer.Typer(name="iterm2_api_wrapper")
-log = PrettyLog.get_logger(__name__)
+log = get_logger()
 
 T = TypeVar("T")
 R = TypeVar("R")
@@ -531,7 +530,7 @@ async def send_command(
         else (await AsyncPath(path).expanduser().aresolve()).string()
     )
     output = await state.run_command(
-        command or default_command, path=resolved_path, broadcast=False, timeout=float(timeout)
+        command or default_command, path=resolved_path, suppress_broadcast=True, timeout=float(timeout)
     )
     return output
 
@@ -612,8 +611,7 @@ def main(
         ),
     ],
 ):
-    log.set_level("DEBUG" if debug is True else "INFO", propagate=True)
-    log.set_mode("all")
+    set_package_console_level("DEBUG" if debug else "INFO")
     log.debug(f":rocket: [green]Running function:[/green] [bold]{func_name}[/bold]", mode="all")
 
     selected_fn: CoroutineFn[iTermState, ..., Any]
