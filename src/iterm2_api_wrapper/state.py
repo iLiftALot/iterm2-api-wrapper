@@ -1011,15 +1011,16 @@ class iTermState:
     async def _send_text(
         self, command: str | MarkedCommand, suppress_broadcast: bool, *, clear_line: bool = True
     ) -> None:
-        """Send a command line to the session."""
-        text = str(command).removesuffix("\r") + self.HEX.CNTRL_K + "\r"
+        """Send a command line, optionally clearing text before and after the inserted command."""
+        text = str(command).removesuffix("\r")
 
         if clear_line is True:
             log.debug("Clearing existing prompt line before sending command (clear_line=True)")
             await self.session.async_send_text(self.HEX.CNTRL_U, suppress_broadcast=suppress_broadcast)
             await asyncio.sleep(0.02)
+            text += self.HEX.CNTRL_K
 
-        await self.session.async_send_text(text, suppress_broadcast=suppress_broadcast)
+        await self.session.async_send_text(text + "\r", suppress_broadcast=suppress_broadcast)
 
     async def _snapshot(self, *, trim_end: bool = True, filter_all_empty: bool = False) -> list[str]:
         """Get a transactionally consistent snapshot of the terminal screen contents."""

@@ -176,11 +176,11 @@ class FakeState:
         self.sent: list[tuple[str, bool]] = []
         self.on_send: Callable[[str, bool], Awaitable[None]] | None = None
 
-    async def _send_text(self, command: str, suppress: bool) -> None:
-        self.sent.append((command, suppress))
+    async def _send_text(self, command: str, suppress_broadcast: bool) -> None:
+        self.sent.append((command, suppress_broadcast))
 
         if self.on_send is not None:
-            await self.on_send(command, suppress)
+            await self.on_send(command, suppress_broadcast)
 
     async def get_session_var(self, name: str) -> str:
         values = {"jobName": self.job_name, "shell": self.shell, "tty": "/dev/ttys123"}

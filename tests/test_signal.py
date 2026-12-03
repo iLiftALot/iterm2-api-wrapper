@@ -86,8 +86,8 @@ def test_execute_sources_once_then_reuses_cached_live_shell(tmp_path: Path, monk
         handler.write_text("handler-v1", encoding="utf-8")
         _configure_fake_process(tmp_path, monkeypatch, handler)
 
-        async def send_text(command: str, suppress: bool) -> None:
-            assert suppress is True
+        async def send_text(command: str, suppress_broadcast: bool) -> None:
+            assert suppress_broadcast is True
             _install_ack_from_command(command, pid=4242)
 
         state.on_send = send_text
@@ -136,8 +136,8 @@ def test_install_is_public_idempotent_and_changed_digest_reinstalls_once(
         handler.write_text("handler-v1", encoding="utf-8")
         _configure_fake_process(tmp_path, monkeypatch, handler)
 
-        async def send_text(command: str, suppress: bool) -> None:
-            assert suppress is True
+        async def send_text(command: str, suppress_broadcast: bool) -> None:
+            assert suppress_broadcast is True
             _install_ack_from_command(command, pid=4242)
 
         state.on_send = send_text
@@ -163,8 +163,8 @@ def test_execute_serializes_concurrent_callers_for_one_session(tmp_path: Path, m
         handler.write_text("handler-v1", encoding="utf-8")
         _configure_fake_process(tmp_path, monkeypatch, handler)
 
-        async def send_text(command: str, suppress: bool) -> None:
-            assert suppress is True
+        async def send_text(command: str, suppress_broadcast: bool) -> None:
+            assert suppress_broadcast is True
             _install_ack_from_command(command, pid=4242)
 
         state.on_send = send_text
@@ -221,8 +221,8 @@ def test_install_recognizes_an_existing_handler_while_the_shell_is_busy(
         handler.write_text("handler-v1", encoding="utf-8")
         _configure_fake_process(tmp_path, monkeypatch, handler)
 
-        async def send_text(command: str, suppress: bool) -> None:
-            assert suppress is True
+        async def send_text(command: str, suppress_broadcast: bool) -> None:
+            assert suppress_broadcast is True
             _install_ack_from_command(command, pid=4242)
 
         state.on_send = send_text
@@ -256,8 +256,8 @@ def test_execute_waits_for_an_installed_busy_shell_without_typing(
         handler.write_text("handler-v1", encoding="utf-8")
         _configure_fake_process(tmp_path, monkeypatch, handler)
 
-        async def send_text(command: str, suppress: bool) -> None:
-            assert suppress is True
+        async def send_text(command: str, suppress_broadcast: bool) -> None:
+            assert suppress_broadcast is True
             _install_ack_from_command(command, pid=4242)
 
         state.on_send = send_text
@@ -310,7 +310,7 @@ def test_missing_start_ack_invalidates_cached_binding(tmp_path: Path, monkeypatc
         monkeypatch.setattr(Signal, "START_TIMEOUT", 0.01)
         monkeypatch.setattr(Signal, "POLL_INTERVAL", 0.0)
 
-        async def send_text(command: str, suppress: bool) -> None:
+        async def send_text(command: str, suppress_broadcast: bool) -> None:
             _install_ack_from_command(command, pid=4242)
 
         state.on_send = send_text

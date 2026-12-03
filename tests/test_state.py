@@ -322,7 +322,8 @@ def test_run_command_without_shell_integration_sources_marked_script_and_cleans_
             assert kwargs == {"timeout": 4.0, "expected_command": "pwd", "initial_prompt_id": "prompt-current"}
             await coro
             source_text = as_fake_session(state.session).sent[-1][0]
-            script_path = AsyncPath(state_module.shlex.split(source_text.removesuffix("\r"))[1])
+            assert source_text.endswith("\x0b\r")
+            script_path = AsyncPath(state_module.shlex.split(source_text.removesuffix("\x0b\r"))[1])
             script_body = await script_path.aread_text(encoding="utf-8")
             expected_mark_fragments = [
                 state_module.MarkedCommand.BEFORE_PROMPT.split("{aid}", 1)[0],
@@ -371,7 +372,6 @@ def test_run_command_without_shell_integration_sources_marked_script_and_cleans_
 
         assert suppress is True
         assert source_command.startswith(f"source {state_module.shlex.quote(str(tmp_path))}/")
-        assert source_command.endswith("\r")
 
     asyncio.run(scenario())
 
@@ -520,7 +520,7 @@ def test_run_command_with_shell_integration_returns_prompt_output() -> None:
         result = await state.run_command("echo\nhi", suppress_broadcast=False, timeout=2.0)
 
         assert result == CommandExecutionResult(output="prompt-output", status=status)
-        assert as_fake_session(state.session).sent == [("\x15", False), ("echo\\nhi\r", False)]
+        assert as_fake_session(state.session).sent == [("\x15", False), ("echo\\nhi\x0b\r", False)]
 
     asyncio.run(scenario())
 
@@ -574,7 +574,7 @@ def test_run_command_returns_parser_output_when_prompt_monitor_times_out() -> No
 
         assert result.output == "fallback"
         assert result.status is status
-        assert as_fake_session(state.session).sent == [("\x15", True), ("echo hi\r", True)]
+        assert as_fake_session(state.session).sent == [("\x15", True), ("echo hi\x0b\r", True)]
 
     asyncio.run(scenario())
 
@@ -1172,7 +1172,7 @@ def test_run_command_uses_prompt_output_when_shell_integration_live() -> None:
         assert result.output == "hi"
         assert result.status is status
         # No cd was issued because the current path already matched.
-        assert as_fake_session(state.session).sent == [("\x15", True), ("echo hi\r", True)]
+        assert as_fake_session(state.session).sent == [("\x15", True), ("echo hi\x0b\r", True)]
 
     asyncio.run(scenario())
 
