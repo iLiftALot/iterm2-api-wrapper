@@ -255,7 +255,7 @@ class Signal:
         try:
             # async_send_text acknowledges delivery to iTerm2, not execution by
             # Zsh. The install file is the actual protocol boundary.
-            await self.__state._send_text(command, suppress=True)
+            await self.__state._send_text(command, suppress_broadcast=True)
 
             payload = await self._wait_for_file(ack_path, self.INSTALL_TIMEOUT)
             return self._parse_install_ack(payload, install_nonce, handler_digest)

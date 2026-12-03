@@ -646,7 +646,7 @@ class iTermState:
             initial_prompt_id = initial_prompt.unique_id if initial_prompt is not None else None
 
             if shell_integration_enabled is True:
-                send_cmd_task = self._send_text(safe_command, suppress=suppress_broadcast)
+                send_cmd_task = self._send_text(safe_command, suppress_broadcast=suppress_broadcast)
                 execution_status = await self._wait_for_prompt(
                     send_cmd_task,
                     timeout=timeout,
@@ -655,7 +655,7 @@ class iTermState:
                 )
             else:
                 with MarkedCommand(safe_command, command_label=safe_command) as marked:
-                    send_cmd_task = self._send_text(marked, suppress=suppress_broadcast)
+                    send_cmd_task = self._send_text(marked, suppress_broadcast=suppress_broadcast)
                     execution_status = await self._wait_for_prompt(
                         send_cmd_task,
                         timeout=timeout,
@@ -915,7 +915,7 @@ class iTermState:
 
     async def _probe_shell_integration_live(self, timeout: float | None = None) -> bool:
         async with PromptMonitor(self.connection, self.session.session_id) as monitor:
-            await self._send_text("\r", suppress=True, clear_line=False)
+            await self._send_text("\r", suppress_broadcast=True, clear_line=False)
             try:
                 await asyncio.wait_for(
                     monitor.async_get(mode=PromptMonitor.Mode.PROMPT), timeout or self.SI_PROBE_TIMEOUT
@@ -1008,16 +1008,18 @@ class iTermState:
     # Data Transaction Helpers
     # --------------------------------------------------
 
-    async def _send_text(self, command: str | MarkedCommand, suppress: bool, *, clear_line: bool = True) -> None:
+    async def _send_text(
+        self, command: str | MarkedCommand, suppress_broadcast: bool, *, clear_line: bool = True
+    ) -> None:
         """Send a command line to the session."""
-        text = str(command).removesuffix("\r")
+        text = str(command).removesuffix("\r") + self.HEX.CNTRL_K + "\r"
 
         if clear_line is True:
             log.debug("Clearing existing prompt line before sending command (clear_line=True)")
-            await self.session.async_send_text(str(self.HEX.CNTRL_U), suppress_broadcast=suppress)
+            await self.session.async_send_text(self.HEX.CNTRL_U, suppress_broadcast=suppress_broadcast)
             await asyncio.sleep(0.02)
 
-        await self.session.async_send_text(text + "\r", suppress_broadcast=suppress)
+        await self.session.async_send_text(text, suppress_broadcast=suppress_broadcast)
 
     async def _snapshot(self, *, trim_end: bool = True, filter_all_empty: bool = False) -> list[str]:
         """Get a transactionally consistent snapshot of the terminal screen contents."""

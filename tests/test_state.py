@@ -854,7 +854,7 @@ def test_send_text_can_skip_clearing_current_line() -> None:
     async def scenario() -> None:
         state = make_state(asyncio.get_running_loop())
 
-        await state._send_text("echo hi", suppress=True, clear_line=False)
+        await state._send_text("echo hi", suppress_broadcast=True, clear_line=False)
 
         assert as_fake_session(state.session).sent == [("echo hi\r", True)]
 
