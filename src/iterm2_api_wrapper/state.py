@@ -607,10 +607,25 @@ class iTermState:
         return run()
 
     async def run_command(
-        self, command: str, path: str | None = None, suppress_broadcast: bool = True, timeout: float = 5.0
+        self,
+        command: str,
+        path: str | None = None,
+        suppress_broadcast: bool = True,
+        timeout: float = 5.0,
+        *,
+        on_sent: Callable[[Session], None] | None = None,
     ) -> CommandExecutionResult:
-        """Run a command and return its output."""
+        """Run a command and return its output.
+
+        If provided, on_sent receives the exact session on the iTerm event loop
+        after the command has been sent.
+        """
         safe_command = re.sub(r"(\r|\n)", lambda m: "\\r" if m.group(1) == "\r" else "\\n", command)
+
+        async def send_and_notify(text: str | MarkedCommand) -> None:
+            await self._send_text(text, suppress_broadcast=suppress_broadcast)
+            if on_sent is not None:
+                on_sent(self.session)
 
         async with self._run_command_lock:
             current_path = await self.get_session_var("path")
@@ -646,7 +661,7 @@ class iTermState:
             initial_prompt_id = initial_prompt.unique_id if initial_prompt is not None else None
 
             if shell_integration_enabled is True:
-                send_cmd_task = self._send_text(safe_command, suppress_broadcast=suppress_broadcast)
+                send_cmd_task = send_and_notify(safe_command)
                 execution_status = await self._wait_for_prompt(
                     send_cmd_task,
                     timeout=timeout,
@@ -655,7 +670,7 @@ class iTermState:
                 )
             else:
                 with MarkedCommand(safe_command, command_label=safe_command) as marked:
-                    send_cmd_task = self._send_text(marked, suppress_broadcast=suppress_broadcast)
+                    send_cmd_task = send_and_notify(marked)
                     execution_status = await self._wait_for_prompt(
                         send_cmd_task,
                         timeout=timeout,
@@ -989,7 +1004,7 @@ class iTermState:
             await self._ensure_state()
 
             connection = self.connection
-            members = [s.session_id async for *_, s in iTermAPI.iter_sessions(self.app, self.window)]
+            members = [s.session_id async for _, _, s in iTermAPI.iter_sessions(self.app, self.window)]
 
             if self.session.session_id not in members:
                 raise RuntimeError("The target session is missing from the broadcast window")
