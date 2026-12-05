@@ -16,7 +16,7 @@ from typing import (
     overload,
 )
 
-from ..utils.sentinel import MISSING
+from .sentinel import MISSING
 
 
 if TYPE_CHECKING:

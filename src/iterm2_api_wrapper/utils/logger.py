@@ -13,7 +13,7 @@ from loguru import _logger as LoguruLoggerModule
 from loguru import logger as loguru_logger
 from rich.console import Console
 
-from ..utils.env import Env
+from .env import Env
 
 
 if TYPE_CHECKING:
@@ -73,7 +73,7 @@ def _level_no(level: LogLevel) -> LogLevelCode:
     if isinstance(level, int):
         level_specifier = level_map_by_value[str(level)]
     else:
-        level_specifier = level_map_by_name[level]
+        level_specifier = level
 
     return loguru_logger.level(level_specifier).no
 
