@@ -367,11 +367,15 @@ def test_run_command_without_shell_integration_sources_marked_script_and_cleans_
             (state, "/bin/zsh", f"builtin cd -- {state_module.shlex.quote(str(target_path))}")
         ]
         sent = as_fake_session(state.session).sent
-        assert sent[0] == ("\x15", True)
-        source_command, suppress = sent[1]
+        assert len(sent) == 1
 
+        source_text, suppress = sent[0]
         assert suppress is True
-        assert source_command.startswith(f"source {state_module.shlex.quote(str(tmp_path))}/")
+        assert source_text.startswith(f"{HexCodeEnum.CNTRL_U}source ")
+        assert source_text.endswith(f"{HexCodeEnum.CNTRL_K}\r")
+
+        source_command = source_text.removeprefix(HexCodeEnum.CNTRL_U).removesuffix(f"{HexCodeEnum.CNTRL_K}\r")
+        assert source_command.startswith(f"source {state_module.shlex.quote(str(tmp_path))}")
 
     asyncio.run(scenario())
 
@@ -520,7 +524,9 @@ def test_run_command_with_shell_integration_returns_prompt_output() -> None:
         result = await state.run_command("echo\nhi", suppress_broadcast=False, timeout=2.0)
 
         assert result == CommandExecutionResult(output="prompt-output", status=status)
-        assert as_fake_session(state.session).sent == [("\x15", False), ("echo\\nhi\x0b\r", False)]
+        assert as_fake_session(state.session).sent == [
+            (f"{HexCodeEnum.CNTRL_U}echo\\nhi{HexCodeEnum.CNTRL_K}\r", False)
+        ]
 
     asyncio.run(scenario())
 
@@ -574,7 +580,7 @@ def test_run_command_returns_parser_output_when_prompt_monitor_times_out() -> No
 
         assert result.output == "fallback"
         assert result.status is status
-        assert as_fake_session(state.session).sent == [("\x15", True), ("echo hi\x0b\r", True)]
+        assert as_fake_session(state.session).sent == [(f"{HexCodeEnum.CNTRL_U}echo hi{HexCodeEnum.CNTRL_K}\r", True)]
 
     asyncio.run(scenario())
 
@@ -588,13 +594,13 @@ def test_probe_shell_integration_live_sends_bare_return_and_handles_timeout(monk
         monkeypatch.setattr(state_module, "PromptMonitor", FakePromptMonitor)
 
         assert await state._probe_shell_integration_live(timeout=1.0) is True
-        assert as_fake_session(state.session).sent == [("\r", True)]
+        assert as_fake_session(state.session).sent == [(f"{HexCodeEnum.CNTRL_K}\r", True)]
 
         as_fake_session(state.session).sent.clear()
         FakePromptMonitor.reset(events=[TimeoutError()])
 
         assert await state._probe_shell_integration_live(timeout=1.0) is False
-        assert as_fake_session(state.session).sent == [("\r", True)]
+        assert as_fake_session(state.session).sent == [(f"{HexCodeEnum.CNTRL_K}\r", True)]
 
     asyncio.run(scenario())
 
@@ -856,7 +862,7 @@ def test_send_text_can_skip_clearing_current_line() -> None:
 
         await state._send_text("echo hi", suppress_broadcast=True, clear_line=False)
 
-        assert as_fake_session(state.session).sent == [("echo hi\r", True)]
+        assert as_fake_session(state.session).sent == [(f"echo hi{HexCodeEnum.CNTRL_K}\r", True)]
 
     asyncio.run(scenario())
 
@@ -1097,7 +1103,7 @@ def test_probe_shell_integration_live_true_on_prompt(monkeypatch: pytest.MonkeyP
 
         assert await state._probe_shell_integration_live() is True
         # A bare CR is sent to mint a fresh prompt mark.
-        assert as_fake_session(state.session).sent == [("\r", True)]
+        assert as_fake_session(state.session).sent == [(f"{HexCodeEnum.CNTRL_K}\r", True)]
 
     asyncio.run(scenario())
 
@@ -1172,7 +1178,7 @@ def test_run_command_uses_prompt_output_when_shell_integration_live() -> None:
         assert result.output == "hi"
         assert result.status is status
         # No cd was issued because the current path already matched.
-        assert as_fake_session(state.session).sent == [("\x15", True), ("echo hi\x0b\r", True)]
+        assert as_fake_session(state.session).sent == [("\x15echo hi\x0b\r", True)]
 
     asyncio.run(scenario())
 
