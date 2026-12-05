@@ -984,12 +984,16 @@ class iTermState:
     async def _broadcast_on_connection(self) -> AsyncGenerator[None]:
         if not _broadcast_scope_lock.acquire(blocking=False):
             raise RuntimeError("Another broadcast scope is already active")
+
         try:
             await self._ensure_state()
+
             connection = self.connection
-            members = [s.session_id async for _, _, s in iTermAPI.iter_sessions(self.app, self.window)]
+            members = [s.session_id async for *_, s in iTermAPI.iter_sessions(self.app, self.window)]
+
             if self.session.session_id not in members:
                 raise RuntimeError("The target session is missing from the broadcast window")
+
             if len(members) == 1:
                 yield
                 return
@@ -1012,15 +1016,14 @@ class iTermState:
         self, command: str | MarkedCommand, suppress_broadcast: bool, *, clear_line: bool = True
     ) -> None:
         """Send a command line, optionally clearing text before and after the inserted command."""
-        text = str(command).removesuffix("\r")
+        # CTRL+K deletes leftover auto-paired chars beyond the cursor
+        command_text = str(command).removesuffix("\r") + self.HEX.CNTRL_K + "\r"
 
         if clear_line is True:
-            log.debug("Clearing existing prompt line before sending command (clear_line=True)")
-            await self.session.async_send_text(self.HEX.CNTRL_U, suppress_broadcast=suppress_broadcast)
-            await asyncio.sleep(0.02)
-            text += self.HEX.CNTRL_K
+            # Clears the line before the command
+            command_text = self.HEX.CNTRL_U + command_text
 
-        await self.session.async_send_text(text + "\r", suppress_broadcast=suppress_broadcast)
+        await self.session.async_send_text(command_text, suppress_broadcast=suppress_broadcast)
 
     async def _snapshot(self, *, trim_end: bool = True, filter_all_empty: bool = False) -> list[str]:
         """Get a transactionally consistent snapshot of the terminal screen contents."""

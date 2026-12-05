@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import json
 import sys
+from contextlib import contextmanager
 from functools import partialmethod
 from pathlib import Path
 from threading import Lock
-from typing import TYPE_CHECKING, Literal
+from time import perf_counter
+from typing import TYPE_CHECKING, Generator, Literal, TypedDict
 
 from loguru import _logger as LoguruLoggerModule
 from loguru import logger as loguru_logger
@@ -23,6 +25,59 @@ _LogLevelNumber = Literal[5, 10, 20, 30, 40, 50] | int
 LogLevel = _LogLevelName | _LogLevelNumber
 
 
+class LevelMapByName(TypedDict):
+    TRACE: Literal[5]
+    DEBUG: Literal[10]
+    INFO: Literal[20]
+    WARNING: Literal[30]
+    ERROR: Literal[40]
+    FATAL: Literal[50]
+    CRITICAL: Literal[50]
+
+
+LevelMapByValue = TypedDict(
+    "LevelMapByValue",
+    {
+        "5": Literal["TRACE"],
+        "10": Literal["DEBUG"],
+        "20": Literal["INFO"],
+        "30": Literal["WARNING"],
+        "40": Literal["ERROR"],
+        "50": Literal["CRITICAL"],
+    },
+)
+
+
+level_map_by_name: LevelMapByName = {
+    "TRACE": 5,
+    "DEBUG": 10,
+    "INFO": 20,
+    "WARNING": 30,
+    "ERROR": 40,
+    "FATAL": 50,
+    "CRITICAL": 50,
+}
+level_map_by_value: LevelMapByValue = {
+    "5": "TRACE",
+    "10": "DEBUG",
+    "20": "INFO",
+    "30": "WARNING",
+    "40": "ERROR",
+    "50": "CRITICAL",
+}
+
+
+def _level_no(level: LogLevel) -> int:
+    level_specifier: _LogLevelName
+
+    if isinstance(level, int):
+        level_specifier = level_map_by_value[str(level)]
+    else:
+        level_specifier = level_map_by_name[level]
+
+    return loguru_logger.level(level_specifier).no
+
+
 def _json_argument(value: object) -> object:
     try:
         return json.dumps(value, indent=2)
@@ -34,26 +89,26 @@ class JsonLogger:
     def __init__(self, logger: LoguruLogger) -> None:
         self._logger = logger
         self._core = getattr(logger, "_core", LoguruLoggerModule.Core())
-        self.disable = logger.disable
-        self.enable = logger.enable
-        self.level = logger.level
-        self.bind = logger.bind
         self.add = logger.add
-        self.remove = logger.remove
-        self.opt = logger.opt
+        self.bind = logger.bind
         self.catch = logger.catch
         self.complete = logger.complete
         self.configure = logger.configure
         self.contextualize = logger.contextualize
+        self.disable = logger.disable
+        self.enable = logger.enable
+        self.level = logger.level
+        self.remove = logger.remove
+        self.opt = logger.opt
         self.parse = logger.parse
         self.patch = logger.patch
         self.reinstall = logger.reinstall
         self.start = logger.start
         self.stop = logger.stop
 
-    def log(self, level: LogLevel, message: str, /, *args: object, **kwargs: object) -> None:
+    def log(self, level: LogLevel, message: str, /, *args: object, depth: int = 1, **kwargs: object) -> None:
         # self._logger.bind(**kwargs).opt(depth=1, capture=False).log(
-        self.bind(**kwargs).opt(depth=1, capture=False).log(
+        self.bind(**kwargs).opt(depth=depth, capture=False).log(
             level,
             message,
             *(_json_argument(value) for value in args),
@@ -77,6 +132,20 @@ class JsonLogger:
             **{key: _json_argument(value) for key, value in kwargs.items()},
         )
 
+    @contextmanager
+    def timer(self, label: str, level: LogLevel) -> Generator[JsonLogger]:
+        """Log success/failure elapsed time and re-raise failures unchanged."""
+        start = perf_counter()
+        try:
+            yield self
+        except Exception as exception:
+            elapsed = perf_counter() - start
+            self.error(f"{label} failed after {elapsed:.3f}s: {exception}", stack_offset=1)
+            raise
+        else:
+            elapsed = perf_counter() - start
+            self.log(level, f"{label} completed in {elapsed:.3f}s", depth=2)
+
 
 console = Console()
 _logger_lock = Lock()
@@ -85,10 +154,10 @@ _PACKAGE_NAME = __name__.partition(".")[0]
 _package_console_level = loguru_logger.level("DEBUG").no
 
 
-def set_package_console_level(level: Literal["DEBUG", "INFO"]) -> None:
+def set_package_console_level(level: LogLevel) -> None:
     """Set the package's minimum level on its built-in console sink."""
     global _package_console_level
-    _package_console_level = loguru_logger.level(level).no
+    _package_console_level = _level_no(level)
 
 
 def _filter_console(record: Record) -> bool:

@@ -58,13 +58,11 @@ ProfileColor = TypedDict(
         "Red Component": float,
     },
 )
-
 KeyboardMapEntry = TypedDict(
     "KeyboardMapEntry", {"Action": int, "Apply Mode": BoolInt, "Escaping": int, "Text": str, "Version": int}
 )
-
 KeyboardMap = dict[str, KeyboardMapEntry]
-"""Maps keystroke identifiers like ``"0x74-0x100000"`` to their bound actions."""
+"""Maps keystroke identifiers like `"0x74-0x100000"` to their bound actions."""
 
 
 class SemanticHistory(TypedDict):
@@ -123,7 +121,6 @@ StatusBarAdvancedConfiguration = TypedDict(
     {"algorithm": BoolInt, "auto-rainbow style": BoolInt, "font": str, "remove empty components": bool},
     total=False,
 )
-
 StatusBarKnobs = TypedDict(
     "StatusBarKnobs",
     {
@@ -138,19 +135,15 @@ StatusBarKnobs = TypedDict(
     },
     total=False,
 )
-
 StatusBarComponentConfiguration = TypedDict(
     "StatusBarComponentConfiguration",
     {"knobs": StatusBarKnobs, "layout advanced configuration dictionary value": StatusBarAdvancedConfiguration},
 )
-
 StatusBarComponent = TypedDict("StatusBarComponent", {"class": str, "configuration": StatusBarComponentConfiguration})
-
 StatusBarLayout = TypedDict(
     "StatusBarLayout",
     {"advanced configuration": StatusBarAdvancedConfiguration, "components": list[StatusBarComponent]},
 )
-
 ProfilePropertiesNoIdentifiers = TypedDict(
     "ProfilePropertiesNoIdentifiers",
     {

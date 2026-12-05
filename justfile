@@ -42,15 +42,15 @@ qa:
     @just typecheck
 
 test:
-    uv run --active --python=3.11 --group dev pytest .
+    @uv run --active --python=3.11 --group dev pytest .
 
 # Run all the tests for all the supported Python versions
 test-pyversions:
-    uv run --active --python=3.11 --group dev pytest
-    uv run --active --python=3.12 --group dev pytest
-    uv run --active --python=3.13 --group dev pytest
-    uv run --active --python=3.14 --group dev pytest
-    uv run --active --python=3.15 --group dev pytest
+    @uv run --active --python=3.11 --group dev pytest
+    @uv run --active --python=3.12 --group dev pytest
+    @uv run --active --python=3.13 --group dev pytest
+    @uv run --active --python=3.14 --group dev pytest
+    @uv run --active --python=3.15 --group dev pytest
 
 # Run all the tests, but allow for arguments to be passed
 test-args *ARGS:
@@ -175,7 +175,7 @@ protofile:
 enhance_imports:
     #!./.venv/bin/python
     from iterm2_api_wrapper.core.runtime_setup import _enhance_imports
-    _enhance_imports()
+    _enhance_imports(force=True)
 
 enhance_docstrings:
     #!./.venv/bin/python

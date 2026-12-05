@@ -194,6 +194,7 @@ class PyObjcContainer:
     def running_iterm_apps(self) -> list[NSRunningApplication]:
         if self.bundle_id is None:
             raise RuntimeError("Running apps cannot be extracted when PyObjcContainer.bundle_id is None.")
+
         return NSRunningApplication.runningApplicationsWithBundleIdentifier_(self.bundle_id)
 
     @autoreleased
@@ -271,7 +272,7 @@ def is_iterm_app_running(bundle_id: str = IT2_BUNDLE_ID) -> bool:
 
 def iterm_not_open() -> bool:
     closed = not is_iterm_app_running()
-    log.debug("iTerm application was found to be closed." if closed else "iTerm application was found to be open.")
+    log.debug(f"iTerm application was found to be {'closed' if closed else 'open'}.")
     return closed
 
 

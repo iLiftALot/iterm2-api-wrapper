@@ -1,5 +1,4 @@
 """Top-level package for Iterm2 Scripts."""
-# ruff: file-ignore[module-import-not-at-top-of-file]
 
 from __future__ import annotations
 
@@ -31,9 +30,6 @@ from .core.client import (
 )
 from .core.typings import CommandExecutionResult, CommandExecutionStatus, CommandExitCode
 from .state import iTermState
-
-
-logger.debug("Initializing package: {}", __package__)
 
 
 __all__ = [

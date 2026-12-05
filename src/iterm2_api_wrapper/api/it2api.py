@@ -893,8 +893,7 @@ class iTermAPI:
             "OG vs Regular Profile GUIDs:\n"
             "- profile.original_guid: {}\n"
             "- profile.guid: {}\n"
-            "- profile.all_properties.get('Guid'): {}\n"
-            "- profile.get('guid'): {}",
+            "- profile.all_properties.get('Guid'): {}\n",
             og_guid,
             guid,
             None if isinstance(profile, dict) else profile.all_properties.get("Guid"),

@@ -25,8 +25,6 @@ Selection: TypeAlias = "_Selection | IT2Selection"
 
 
 class Session(session.Session):
-    # name: str
-
     def __init__(
         self,
         connection: UpstreamConnection | Connection,
@@ -68,6 +66,7 @@ class Session(session.Session):
 
         if isinstance(sel, WrapperSelection):
             return await sel.async_get_string(cast("Connection", self.connection), self.session_id, grid_size.width)
+        
         return await sel.async_get_string(self.connection, self.session_id, grid_size.width)
 
     @property

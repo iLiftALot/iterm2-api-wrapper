@@ -35,7 +35,7 @@ async def async_set_broadcast_domain_ids(connection: Connection, domains: Iterab
     response = await iterm2.rpc.async_set_broadcast_domains(_as_upstream_connection(connection), domains)
     status = response.set_broadcast_domains_response.status
     if status != iterm2.api_pb2.SetBroadcastDomainsResponse.Status.OK:
-        raise iterm2.rpc.RPCException(iterm2.api_pb2.SetBroadcastDomainsResponse.Status.Name(status))
+        raise iterm2.RPCException(iterm2.api_pb2.SetBroadcastDomainsResponse.Status.Name(status))
 
 
 async def async_set_broadcast_domains(connection: Connection, broadcast_domains: list[BroadcastDomain]) -> None:

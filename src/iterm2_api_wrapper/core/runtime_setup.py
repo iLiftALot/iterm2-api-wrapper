@@ -52,11 +52,11 @@ def _install_iterm2_connection_bridge() -> None:
     iterm2.add_disconnect_callback = wrapper_connection.add_disconnect_callback
 
 
-def _enhance_imports() -> None:
+def _enhance_imports(force: bool = False) -> None:
     """Inject the iTerm2 package root with `__all__` for importing convenience."""
     import iterm2
 
-    if getattr(iterm2, "__all__", None) is not None:
+    if not force and getattr(iterm2, "__all__", None) is not None:
         return
 
     import json
@@ -64,6 +64,7 @@ def _enhance_imports() -> None:
     from types import ModuleType
 
     iterm2_exported_names: list[str] = []
+
     for name in dir(iterm2):
         attr = getattr(iterm2, name)
         if isinstance(attr, ModuleType) or (name.startswith("__") and name != "__version__"):
@@ -74,6 +75,7 @@ def _enhance_imports() -> None:
     package_root_path = Path(iterm2.__file__)
     existing_contents = package_root_path.read_text().rstrip()
     updated_contents = existing_contents + f"\n\n\n__all__ = {json.dumps(sorted(iterm2_exported_names), indent=4)}\n"
+
     package_root_path.write_text(updated_contents)
 
 
