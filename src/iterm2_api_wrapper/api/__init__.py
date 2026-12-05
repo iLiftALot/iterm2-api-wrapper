@@ -3,12 +3,7 @@ from .it2connection import Connection, run_forever, run_until_complete
 from .it2lifecycle import NewSessionMonitor
 from .it2measurement import CoordRange
 from .it2profile import LocalWriteOnlyProfile, PartialProfile, Profile, ProfileProperties, ProfilePropertyLike
-from .it2prompt import (
-    Prompt,
-    PromptMonitor,
-    async_get_prompt,
-    check_supports_prompt_monitor_modes,
-)
+from .it2prompt import Prompt, PromptMonitor, async_get_prompt, check_supports_prompt_monitor_modes
 from .it2session import Session
 from .it2tab import Tab
 from .it2transaction import Transaction

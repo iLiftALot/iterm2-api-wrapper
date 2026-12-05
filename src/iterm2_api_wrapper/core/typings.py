@@ -26,6 +26,7 @@ class MetaEnum(EnumMeta):
         classdict = super().__prepare__(clsname, bases, **kwargs)
 
         if prefix is not None:
+
             def generate_prefixed_value(name: str, start: int, count: int, last_values: list[object]) -> str:
                 return f"{prefix}.{name}"
 

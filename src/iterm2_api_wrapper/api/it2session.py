@@ -66,7 +66,7 @@ class Session(session.Session):
 
         if isinstance(sel, WrapperSelection):
             return await sel.async_get_string(cast("Connection", self.connection), self.session_id, grid_size.width)
-        
+
         return await sel.async_get_string(self.connection, self.session_id, grid_size.width)
 
     @property

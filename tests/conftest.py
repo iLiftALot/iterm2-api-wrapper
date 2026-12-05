@@ -1,4 +1,3 @@
-# ruff: file-ignore[unnecessary-dunder-call]
 import faulthandler
 import io
 import platform

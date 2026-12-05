@@ -1,11 +1,12 @@
 extend = "/Users/nicholascorbin/.config/ruff/ruff.toml"
 target-version = "py311"
 extend-exclude = ["./assets"]
-extend-include = ["{src,tests}/**/*.py"]
+extend-include = ["{src,test{s,}}/**/*.py"]
 preview = true
 
 [lint.extend-per-file-ignores]
 "tests/*" = ["RUF029"]
+"cli.py" = ["RUF029"]
 
 [lint.per-file-ignores]
 "it2selection.py" = ["PYI042"]

@@ -1,4 +1,3 @@
-# ruff: file-ignore[unnecessary-dunder-call]
 # pyright: reportArgumentType=false, reportCallIssue=false
 from __future__ import annotations
 
