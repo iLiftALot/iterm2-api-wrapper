@@ -20,9 +20,9 @@ if TYPE_CHECKING:
     from loguru import BasicHandlerConfig, FileHandlerConfig, Record
     from loguru import Logger as LoguruLogger
 
-_LogLevelName = Literal["TRACE", "DEBUG", "INFO", "WARNING", "ERROR", "FATAL", "CRITICAL"] | str
-_LogLevelNumber = Literal[5, 10, 20, 30, 40, 50] | int
-LogLevel = _LogLevelName | _LogLevelNumber
+LogLevelName = Literal["TRACE", "DEBUG", "INFO", "WARNING", "ERROR", "FATAL", "CRITICAL"] | str
+LogLevelCode = Literal[5, 10, 20, 30, 40, 50] | int
+LogLevel = LogLevelName | LogLevelCode
 
 
 class LevelMapByName(TypedDict):
@@ -67,8 +67,8 @@ level_map_by_value: LevelMapByValue = {
 }
 
 
-def _level_no(level: LogLevel) -> int:
-    level_specifier: _LogLevelName
+def _level_no(level: LogLevel) -> LogLevelCode:
+    level_specifier: LogLevelName
 
     if isinstance(level, int):
         level_specifier = level_map_by_value[str(level)]
@@ -76,6 +76,12 @@ def _level_no(level: LogLevel) -> int:
         level_specifier = level_map_by_name[level]
 
     return loguru_logger.level(level_specifier).no
+
+
+def _level_name(level: LogLevel) -> LogLevelName:
+    if isinstance(level, int):
+        return level_map_by_value[str(level)]
+    return level
 
 
 def _json_argument(value: object) -> object:
@@ -125,12 +131,16 @@ class JsonLogger:
     critical = partialmethod(log, "CRITICAL")
 
     def exception(self, message: str, /, *args: object, **kwargs: object) -> None:
-        # self._logger.bind(**kwargs).opt(depth=1, capture=False).exception(
         self.bind(**kwargs).opt(depth=1, capture=False).exception(
             message,
             *(_json_argument(value) for value in args),
             **{key: _json_argument(value) for key, value in kwargs.items()},
         )
+
+    @property
+    def min_levelno(self) -> LogLevelCode:
+        level_name = _level_name(int(self._core.min_level))
+        return self.level(level_name).no
 
     @contextmanager
     def timer(self, label: str, level: LogLevel) -> Generator[JsonLogger]:
